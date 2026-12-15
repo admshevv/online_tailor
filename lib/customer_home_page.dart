@@ -1,0 +1,970 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import 'main.dart';
+import 'new_order_page.dart';
+import 'order.dart';
+import 'order_details_page.dart';
+import 'store.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+class CustomerHomePage extends StatefulWidget {
+  const CustomerHomePage({super.key, required this.profile});
+  final Map<String, dynamic>? profile;
+
+  @override
+  State<CustomerHomePage> createState() => _CustomerHomePageState();
+}
+
+class _CustomerHomePageState extends State<CustomerHomePage> {
+  int _tab = 0;
+
+  void _goToOrders() => setState(() => _tab = 1);
+
+  @override
+  Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final name = (widget.profile?['name'] ?? 'there').toString();
+
+    return Scaffold(
+      body: SafeArea(
+        child: IndexedStack(
+          index: _tab,
+          children: [
+            _HomeTab(
+              uid: uid,
+              name: name,
+              profile: widget.profile,
+              onTrackOrders: _goToOrders,
+            ),
+            _OrdersTab(
+              uid: uid,
+              profile: widget.profile,
+              onBack: () => setState(() => _tab = 0),
+            ),
+            _ProfileTab(profile: widget.profile),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long_rounded),
+            label: 'My orders',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// HOME TAB
+// ============================================================================
+class _HomeTab extends StatelessWidget {
+  const _HomeTab({
+    required this.uid,
+    required this.name,
+    required this.profile,
+    required this.onTrackOrders,
+  });
+  final String uid;
+  final String name;
+  final Map<String, dynamic>? profile;
+  final VoidCallback onTrackOrders;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDark(context);
+    return Centered(
+      child: StreamBuilder<List<TailorOrder>>(
+        stream: Store.myOrders(uid),
+        builder: (context, snap) {
+          if (snap.hasError) {
+            return EmptyState(
+              icon: Icons.error_outline_rounded,
+              title: 'Could not load orders',
+              subtitle: '${snap.error}',
+            );
+          }
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final orders = snap.data!;
+          final active = orders.where((o) => o.status != 'delivered').length;
+          final delivered = orders.where((o) => o.status == 'delivered').length;
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      kAppName,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: dark ? 'Light mode' : 'Dark mode',
+                    onPressed: () {
+                      themeNotifier.value = dark
+                          ? ThemeMode.light
+                          : ThemeMode.dark;
+                    },
+                    icon: Icon(
+                      dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Sign out',
+                    onPressed: Store.signOut,
+                    icon: const Icon(Icons.logout_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _Banner(name: name),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: _StatTile(
+                      label: 'Active',
+                      value: '$active',
+                      icon: Icons.local_laundry_service_rounded,
+                      bg: const Color(0xFF1D4ED8),
+                      fg: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _StatTile(
+                      label: 'Delivered',
+                      value: '$delivered',
+                      icon: Icons.check_circle_rounded,
+                      bg: const Color(0xFF15803D),
+                      fg: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'Quick actions',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _QuickAction(
+                      icon: Icons.add_circle_outline_rounded,
+                      label: 'New order',
+                      subtitle: 'Start a tailoring request',
+                      bg: kSeed,
+                      fg: Colors.white,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => NewOrderPage(profile: profile),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _QuickAction(
+                      icon: Icons.local_shipping_outlined,
+                      label: 'Track orders',
+                      subtitle: 'Follow live status',
+                      bg: const Color(0xFFB45309),
+                      fg: Colors.white,
+                      onTap: onTrackOrders,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 28),
+              const Text(
+                'What we can tailor for you',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'From everyday shirts to custom suits & traditional wear',
+                style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+              ),
+              const SizedBox(height: 12),
+              const _ServicesGrid(),
+              const SizedBox(height: 28),
+              const Text(
+                'Recent orders',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              if (orders.isEmpty)
+                const EmptyState(
+                  icon: Icons.checkroom_rounded,
+                  title: 'No orders yet',
+                  subtitle: 'Tap “New order” to send your first request.',
+                )
+              else
+                ...orders
+                    .take(5)
+                    .map(
+                      (o) => OrderCard(
+                        order: o,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                OrderDetailsPage(orderId: o.id, isAdmin: false),
+                          ),
+                        ),
+                      ),
+                    ),
+              const SizedBox(height: 28),
+              const Text(
+                'The Online Tailor promise',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              const _HowItWorks(),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// MY ORDERS TAB (Search + Filter chips)
+// ============================================================================
+class _OrdersTab extends StatefulWidget {
+  const _OrdersTab({
+    required this.uid,
+    required this.profile,
+    required this.onBack,
+  });
+  final String uid;
+  final Map<String, dynamic>? profile;
+  final VoidCallback onBack;
+
+  @override
+  State<_OrdersTab> createState() => _OrdersTabState();
+}
+
+class _OrdersTabState extends State<_OrdersTab> {
+  String _filter = 'all';
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDark(context);
+    return Centered(
+      child: StreamBuilder<List<TailorOrder>>(
+        stream: Store.myOrders(widget.uid),
+        builder: (context, snap) {
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final orders = snap.data!;
+          int c(String s) => orders.where((o) => o.status == s).length;
+
+          final list = orders.where((o) {
+            final okStatus = _filter == 'all' || o.status == _filter;
+            final hay = '${o.garment} ${o.fabric} ${o.color}'.toLowerCase();
+            return okStatus && (_q.isEmpty || hay.contains(_q));
+          }).toList();
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Back to Home',
+                    onPressed: widget.onBack,
+                    icon: const Icon(Icons.arrow_back_rounded),
+                  ),
+                  const Expanded(
+                    child: Text(
+                      'My orders',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: dark ? 'Light mode' : 'Dark mode',
+                    onPressed: () {
+                      themeNotifier.value = dark
+                          ? ThemeMode.light
+                          : ThemeMode.dark;
+                    },
+                    icon: Icon(
+                      dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Sign out',
+                    onPressed: Store.signOut,
+                    icon: const Icon(Icons.logout_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
+                decoration: const InputDecoration(
+                  hintText: 'Search garment, fabric, color…',
+                  prefixIcon: Icon(Icons.search_rounded),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final s in ['all', ...kStatuses])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(
+                            s == 'all'
+                                ? 'All (${orders.length})'
+                                : '${kStatusLabel[s]} (${c(s)})',
+                          ),
+                          selected: _filter == s,
+                          selectedColor: kSeed,
+                          labelStyle: TextStyle(
+                            color: _filter == s
+                                ? Colors.white
+                                : (dark
+                                      ? Colors.white70
+                                      : const Color(0xFF111827)),
+                            fontWeight: FontWeight.w600,
+                          ),
+                          onSelected: (_) => setState(() => _filter = s),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (list.isEmpty)
+                EmptyState(
+                  icon: Icons.receipt_long_rounded,
+                  title: orders.isEmpty
+                      ? 'Nothing here yet'
+                      : 'No matching orders',
+                  subtitle: orders.isEmpty
+                      ? 'Orders you place will show up here.'
+                      : 'Try clearing the search or filter.',
+                )
+              else
+                ...list.map(
+                  (o) => OrderCard(
+                    order: o,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            OrderDetailsPage(orderId: o.id, isAdmin: false),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// PROFILE TAB
+// ============================================================================
+class _ProfileTab extends StatefulWidget {
+  const _ProfileTab({required this.profile});
+  final Map<String, dynamic>? profile;
+
+  @override
+  State<_ProfileTab> createState() => _ProfileTabState();
+}
+
+class _ProfileTabState extends State<_ProfileTab> {
+  final Map<String, String> _defaults = {
+    'Chest': '',
+    'Waist': '',
+    'Hips': '',
+    'Shoulder': '',
+    'Sleeve': '',
+    'Length': '',
+    'Neck': '',
+    'Inseam': '',
+  };
+
+  bool _loaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_loaded) {
+      _loaded = true;
+      // Load saved defaults from profile doc if present
+      final saved = widget.profile?['defaultMeasurements'];
+      if (saved is Map) {
+        saved.forEach((k, v) {
+          if (_defaults.containsKey(k.toString())) {
+            _defaults[k.toString()] = v.toString();
+          }
+        });
+      }
+    }
+  }
+
+  Future<void> _saveDefaults() async {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final meas = <String, double>{};
+    _defaults.forEach((k, v) {
+      final d = double.tryParse(v.trim());
+      if (d != null) meas[k.toLowerCase()] = d;
+    });
+    await Store.saveDefaultMeasurements(uid, meas);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Default measurements saved ✅')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDark(context);
+    final name = (widget.profile?['name'] ?? 'Unnamed').toString();
+    final email = (widget.profile?['email'] ?? '').toString();
+    final phone = (widget.profile?['phone'] ?? '').toString();
+
+    return Centered(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Profile',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                ),
+              ),
+              IconButton(
+                tooltip: dark ? 'Light mode' : 'Dark mode',
+                onPressed: () {
+                  themeNotifier.value = dark ? ThemeMode.light : ThemeMode.dark;
+                },
+                icon: Icon(
+                  dark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Sign out',
+                onPressed: Store.signOut,
+                icon: const Icon(Icons.logout_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              color: const Color(0xFF0F4C5C),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withAlpha(30),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 30,
+                  backgroundColor: kGold,
+                  child: Text(
+                    name.isNotEmpty ? name[0].toUpperCase() : '?',
+                    style: const TextStyle(
+                      color: Color(0xFF0F4C5C),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 22,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (email.isNotEmpty)
+                        Text(
+                          email,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                          ),
+                        ),
+                      if (phone.isNotEmpty)
+                        Text(
+                          phone,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 13,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Saved measurements (cm)',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Used as defaults for future orders.',
+            style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+          ),
+          const SizedBox(height: 12),
+          SectionCard(
+            title: 'My default sizes',
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final w = (box.maxWidth - 12) / 2;
+                final keys = _defaults.keys.toList();
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: keys.map((k) {
+                    return SizedBox(
+                      width: w,
+                      child: TextFormField(
+                        initialValue: _defaults[k],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: k,
+                          suffixText: 'cm',
+                        ),
+                        onChanged: (v) => _defaults[k] = v,
+                      ),
+                    );
+                  }).toList(),
+                );
+              },
+            ),
+          ),
+          FilledButton.icon(
+            onPressed: _saveDefaults,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF0F4C5C),
+              foregroundColor: Colors.white,
+            ),
+            icon: const Icon(Icons.save_rounded),
+            label: const Text('Save default measurements'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// SHARED CUSTOMER WIDGETS
+// ============================================================================
+class _Banner extends StatelessWidget {
+  const _Banner({required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(22),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(20),
+      color: const Color(0xFF0F4C5C),
+      boxShadow: [
+        BoxShadow(
+          color: Colors.black.withAlpha(30),
+          blurRadius: 16,
+          offset: const Offset(0, 6),
+        ),
+      ],
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Hi, $name 👋',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Order your next outfit and follow every step live.',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: const BoxDecoration(color: kGold, shape: BoxShape.circle),
+          child: const Icon(
+            Icons.content_cut_rounded,
+            color: Color(0xFF0F4C5C),
+            size: 26,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ServicesGrid extends StatelessWidget {
+  const _ServicesGrid();
+
+  @override
+  Widget build(BuildContext context) {
+    const items = [
+      (
+        Icons.checkroom_rounded,
+        'Custom Shirts',
+        'Perfect fit, collar, cuffs & fabric choice',
+        Color(0xFF1E40AF),
+      ),
+      (
+        Icons.dry_cleaning_rounded,
+        'Suits & Blazers',
+        'Formal, wedding & office tailoring',
+        Color(0xFF6D28D9),
+      ),
+      (
+        Icons.woman_2_rounded,
+        'Dresses & Abayas',
+        'Modern cuts & traditional elegance',
+        Color(0xFFBE185D),
+      ),
+      (
+        Icons.style_rounded,
+        'Trousers & Jeans',
+        'Hemming, tapering & custom length',
+        Color(0xFFB45309),
+      ),
+      (
+        Icons.auto_awesome_rounded,
+        'Alterations & Repairs',
+        'Resize, restyle or fix any garment',
+        Color(0xFF15803D),
+      ),
+      (
+        Icons.workspace_premium_rounded,
+        'Traditional Wear',
+        'Thobe, kaftan & cultural outfits',
+        Color(0xFF0F4C5C),
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, box) {
+        final cols = box.maxWidth > 620 ? 3 : 2;
+        final w = (box.maxWidth - (cols - 1) * 12) / cols;
+        return Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: items.map((s) {
+            return SizedBox(
+              width: w,
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).cardColor,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: s.$4.withAlpha(70)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: s.$4,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(s.$1, color: Colors.white, size: 22),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      s.$2,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      s.$3,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF6B7280),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.bg,
+    required this.fg,
+  });
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color bg;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: bg,
+      borderRadius: BorderRadius.circular(16),
+      boxShadow: [
+        BoxShadow(
+          color: bg.withAlpha(60),
+          blurRadius: 14,
+          offset: const Offset(0, 5),
+        ),
+      ],
+    ),
+    child: Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.white.withAlpha(40),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: fg, size: 20),
+        ),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: fg,
+              ),
+            ),
+            Text(
+              label,
+              style: TextStyle(fontSize: 12, color: fg.withAlpha(210)),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.bg,
+    required this.fg,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final Color bg;
+  final Color fg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: bg,
+    borderRadius: BorderRadius.circular(16),
+    elevation: 4,
+    shadowColor: bg.withAlpha(80),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white.withAlpha(40),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: fg, size: 22),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              label,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+                color: fg,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: TextStyle(fontSize: 11, color: fg.withAlpha(210)),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _HowItWorks extends StatelessWidget {
+  const _HowItWorks();
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDark(context);
+    const steps = [
+      (
+        Icons.edit_note_rounded,
+        '1. Place your order',
+        'Pick the garment, fabric, color, and date you need it by.',
+      ),
+      (
+        Icons.straighten_rounded,
+        '2. Add measurements',
+        'Fill in chest, waist, sleeve, length and any notes.',
+      ),
+      (
+        Icons.local_shipping_rounded,
+        '3. Track live status',
+        'Follow Pending → Accepted → Cutting → Sewing → Ready → Delivered.',
+      ),
+    ];
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF1E293B) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: dark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+        ),
+      ),
+      child: Column(
+        children: steps.map((s) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F4C5C),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(s.$1, color: Colors.white, size: 20),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.$2,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        s.$3,
+                        style: const TextStyle(
+                          color: Color(0xFF6B7280),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
