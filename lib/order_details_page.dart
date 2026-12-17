@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'feedback_page.dart';
 import 'order.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -14,14 +15,14 @@ class OrderDetailsPage extends StatelessWidget {
   final String orderId;
   final bool isAdmin;
 
-  Widget _info(String label, String value) => Padding(
+  Widget _info(BuildContext context, String label, String value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
           width: 110,
-          child: Text(label, style: const TextStyle(color: Color(0xFF6B7280))),
+          child: Text(label, style: TextStyle(color: subtextColor(context))),
         ),
         Expanded(
           child: Text(
@@ -34,6 +35,36 @@ class OrderDetailsPage extends StatelessWidget {
   );
 
   String _num(double v) => v % 1 == 0 ? v.toInt().toString() : v.toString();
+
+  Future<void> _confirmCancel(BuildContext context, TailorOrder o) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Cancel this order?'),
+        content: Text(
+          isAdmin
+              ? 'This will mark ${o.customerName.isEmpty ? "the order" : "${o.customerName}'s order"} as cancelled.'
+              : 'Your order will be cancelled. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep order'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFDC2626),
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cancel order'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await Store.cancelOrder(o.id);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -90,30 +121,61 @@ class OrderDetailsPage extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 18),
-                        _StepTracker(currentStep: o.step),
-                        const SizedBox(height: 10),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: LinearProgressIndicator(
-                            value: (o.step + 1) / kStatuses.length,
-                            minHeight: 6,
-                            color: color,
-                            backgroundColor: color.withAlpha(30),
+                        if (o.isCancelled)
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFDC2626).withAlpha(24),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFDC2626).withAlpha(80),
+                              ),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(
+                                  Icons.cancel_rounded,
+                                  color: Color(0xFFDC2626),
+                                ),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'This order was cancelled.',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFFDC2626),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else ...[
+                          _StepTracker(currentStep: o.step),
+                          const SizedBox(height: 10),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: LinearProgressIndicator(
+                              value: (o.step + 1) / kStatuses.length,
+                              minHeight: 6,
+                              color: color,
+                              backgroundColor: color.withAlpha(30),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Step ${o.step + 1} of ${kStatuses.length} · ${kStatusLabel[o.status]}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF6B7280),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Step ${o.step + 1} of ${kStatuses.length} · ${kStatusLabel[o.status]}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: subtextColor(context),
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
 
-                  if (isAdmin)
+                  if (isAdmin && !o.isCancelled)
                     SectionCard(
                       title: 'Update status',
                       child: Column(
@@ -143,6 +205,16 @@ class OrderDetailsPage extends StatelessWidget {
                               ),
                             ),
                           ],
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () => _confirmCancel(context, o),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFDC2626),
+                              side: const BorderSide(color: Color(0xFFDC2626)),
+                            ),
+                            icon: const Icon(Icons.cancel_outlined),
+                            label: const Text('Cancel this order'),
+                          ),
                         ],
                       ),
                     ),
@@ -152,8 +224,8 @@ class OrderDetailsPage extends StatelessWidget {
                       title: 'Customer',
                       child: Column(
                         children: [
-                          _info('Name', o.customerName),
-                          _info('Phone', o.phone),
+                          _info(context, 'Name', o.customerName),
+                          _info(context, 'Phone', o.phone),
                         ],
                       ),
                     ),
@@ -162,10 +234,10 @@ class OrderDetailsPage extends StatelessWidget {
                     title: 'Order info',
                     child: Column(
                       children: [
-                        _info('Fabric', o.fabric),
-                        _info('Color', o.color),
-                        _info('Needed by', fmtDate(o.dueDate)),
-                        _info('Placed on', fmtDate(o.createdAt)),
+                        _info(context, 'Fabric', o.fabric),
+                        _info(context, 'Color', o.color),
+                        _info(context, 'Needed by', fmtDate(o.dueDate)),
+                        _info(context, 'Placed on', fmtDate(o.createdAt)),
                       ],
                     ),
                   ),
@@ -173,9 +245,9 @@ class OrderDetailsPage extends StatelessWidget {
                   SectionCard(
                     title: 'Measurements',
                     child: o.measurements.isEmpty
-                        ? const Text(
+                        ? Text(
                             'No measurements given',
-                            style: TextStyle(color: Color(0xFF6B7280)),
+                            style: TextStyle(color: subtextColor(context)),
                           )
                         : Wrap(
                             spacing: 8,
@@ -209,10 +281,81 @@ class OrderDetailsPage extends StatelessWidget {
                     child: Text(
                       o.notes.isEmpty ? 'No notes' : o.notes,
                       style: TextStyle(
-                        color: o.notes.isEmpty ? const Color(0xFF6B7280) : null,
+                        color: o.notes.isEmpty ? subtextColor(context) : null,
                       ),
                     ),
                   ),
+
+                  if (o.isDelivered)
+                    SectionCard(
+                      title: 'Your feedback',
+                      child: o.rating != null
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: List.generate(
+                                    5,
+                                    (i) => Icon(
+                                      i < (o.rating ?? 0)
+                                          ? Icons.star_rounded
+                                          : Icons.star_border_rounded,
+                                      color: i < (o.rating ?? 0)
+                                          ? kGold
+                                          : const Color(0xFF9CA3AF),
+                                      size: 26,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  o.feedback?.isNotEmpty == true
+                                      ? o.feedback!
+                                      : 'No comment written.',
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  'Your order was delivered. Tell us how it went!',
+                                  style: TextStyle(
+                                    color: subtextColor(context),
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                FilledButton.icon(
+                                  onPressed: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => FeedbackPage(order: o),
+                                    ),
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: color,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                  icon: const Icon(Icons.rate_review_rounded),
+                                  label: const Text('Leave feedback'),
+                                ),
+                              ],
+                            ),
+                    ),
+
+                  if (!isAdmin && o.canCustomerCancel)
+                    OutlinedButton.icon(
+                      onPressed: () => _confirmCancel(context, o),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFDC2626),
+                        side: const BorderSide(color: Color(0xFFDC2626)),
+                        minimumSize: const Size(0, 52),
+                      ),
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: const Text('Cancel this order'),
+                    ),
                 ],
               ),
             ),

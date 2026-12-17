@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'feedback_page.dart';
 import 'main.dart';
 import 'new_order_page.dart';
 import 'order.dart';
@@ -43,7 +44,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
               profile: widget.profile,
               onBack: () => setState(() => _tab = 0),
             ),
-            _ProfileTab(profile: widget.profile),
+            _ProfileTab(uid: uid, profile: widget.profile),
           ],
         ),
       ),
@@ -73,7 +74,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
 }
 
 // ============================================================================
-// HOME TAB
+// HOME TAB (Recent orders removed)
 // ============================================================================
 class _HomeTab extends StatelessWidget {
   const _HomeTab({
@@ -105,7 +106,9 @@ class _HomeTab extends StatelessWidget {
             return const Center(child: CircularProgressIndicator());
           }
           final orders = snap.data!;
-          final active = orders.where((o) => o.status != 'delivered').length;
+          final active = orders
+              .where((o) => o.status != 'delivered' && o.status != 'cancelled')
+              .length;
           final delivered = orders.where((o) => o.status == 'delivered').length;
 
           return ListView(
@@ -216,33 +219,6 @@ class _HomeTab extends StatelessWidget {
               const _ServicesGrid(),
               const SizedBox(height: 28),
               const Text(
-                'Recent orders',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              if (orders.isEmpty)
-                const EmptyState(
-                  icon: Icons.checkroom_rounded,
-                  title: 'No orders yet',
-                  subtitle: 'Tap “New order” to send your first request.',
-                )
-              else
-                ...orders
-                    .take(5)
-                    .map(
-                      (o) => OrderCard(
-                        order: o,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                OrderDetailsPage(orderId: o.id, isAdmin: false),
-                          ),
-                        ),
-                      ),
-                    ),
-              const SizedBox(height: 28),
-              const Text(
                 'The Online Tailor promise',
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
               ),
@@ -257,7 +233,7 @@ class _HomeTab extends StatelessWidget {
 }
 
 // ============================================================================
-// MY ORDERS TAB (Search + Filter chips)
+// MY ORDERS TAB
 // ============================================================================
 class _OrdersTab extends StatefulWidget {
   const _OrdersTab({
@@ -404,68 +380,19 @@ class _OrdersTabState extends State<_OrdersTab> {
 }
 
 // ============================================================================
-// PROFILE TAB
+// PROFILE TAB (2 cards: My measurements & Feedback)
 // ============================================================================
-class _ProfileTab extends StatefulWidget {
-  const _ProfileTab({required this.profile});
+class _ProfileTab extends StatelessWidget {
+  const _ProfileTab({required this.uid, required this.profile});
+  final String uid;
   final Map<String, dynamic>? profile;
-
-  @override
-  State<_ProfileTab> createState() => _ProfileTabState();
-}
-
-class _ProfileTabState extends State<_ProfileTab> {
-  final Map<String, String> _defaults = {
-    'Chest': '',
-    'Waist': '',
-    'Hips': '',
-    'Shoulder': '',
-    'Sleeve': '',
-    'Length': '',
-    'Neck': '',
-    'Inseam': '',
-  };
-
-  bool _loaded = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_loaded) {
-      _loaded = true;
-      // Load saved defaults from profile doc if present
-      final saved = widget.profile?['defaultMeasurements'];
-      if (saved is Map) {
-        saved.forEach((k, v) {
-          if (_defaults.containsKey(k.toString())) {
-            _defaults[k.toString()] = v.toString();
-          }
-        });
-      }
-    }
-  }
-
-  Future<void> _saveDefaults() async {
-    final uid = FirebaseAuth.instance.currentUser!.uid;
-    final meas = <String, double>{};
-    _defaults.forEach((k, v) {
-      final d = double.tryParse(v.trim());
-      if (d != null) meas[k.toLowerCase()] = d;
-    });
-    await Store.saveDefaultMeasurements(uid, meas);
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Default measurements saved ✅')),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final dark = isDark(context);
-    final name = (widget.profile?['name'] ?? 'Unnamed').toString();
-    final email = (widget.profile?['email'] ?? '').toString();
-    final phone = (widget.profile?['phone'] ?? '').toString();
+    final name = (profile?['name'] ?? 'Unnamed').toString();
+    final email = (profile?['email'] ?? '').toString();
+    final phone = (profile?['phone'] ?? '').toString();
 
     return Centered(
       child: ListView(
@@ -558,56 +485,387 @@ class _ProfileTabState extends State<_ProfileTab> {
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 28),
           const Text(
-            'Saved measurements (cm)',
+            'My account',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Used as defaults for future orders.',
-            style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
-          ),
           const SizedBox(height: 12),
-          SectionCard(
-            title: 'My default sizes',
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final w = (box.maxWidth - 12) / 2;
-                final keys = _defaults.keys.toList();
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: keys.map((k) {
-                    return SizedBox(
-                      width: w,
-                      child: TextFormField(
-                        initialValue: _defaults[k],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: k,
-                          suffixText: 'cm',
-                        ),
-                        onChanged: (v) => _defaults[k] = v,
-                      ),
-                    );
-                  }).toList(),
-                );
-              },
-            ),
-          ),
-          FilledButton.icon(
-            onPressed: _saveDefaults,
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF0F4C5C),
-              foregroundColor: Colors.white,
-            ),
-            icon: const Icon(Icons.save_rounded),
-            label: const Text('Save default measurements'),
+          Row(
+            children: [
+              Expanded(
+                child: _ProfileCard(
+                  icon: Icons.straighten_rounded,
+                  title: 'My measurements',
+                  subtitle: 'Default sizes for future orders',
+                  bg: const Color(0xFF1D4ED8),
+                  fg: Colors.white,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => _MyMeasurementsPage(profile: profile),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _ProfileCard(
+                  icon: Icons.rate_review_rounded,
+                  title: 'Feedback',
+                  subtitle: 'Rate your delivered orders',
+                  bg: const Color(0xFFB45309),
+                  fg: Colors.white,
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => _MyFeedbackListPage(uid: uid),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ProfileCard extends StatelessWidget {
+  const _ProfileCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.bg,
+    required this.fg,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color bg;
+  final Color fg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: bg,
+    borderRadius: BorderRadius.circular(18),
+    elevation: 5,
+    shadowColor: bg.withAlpha(85),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withAlpha(40),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: fg, size: 26),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              title,
+              style: TextStyle(
+                color: fg,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              style: TextStyle(color: fg.withAlpha(210), fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Text(
+                  'Open',
+                  style: TextStyle(
+                    color: fg,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(Icons.arrow_forward_rounded, size: 14, color: fg),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+// ============================================================================
+// MY MEASUREMENTS PAGE
+// ============================================================================
+class _MyMeasurementsPage extends StatefulWidget {
+  const _MyMeasurementsPage({required this.profile});
+  final Map<String, dynamic>? profile;
+
+  @override
+  State<_MyMeasurementsPage> createState() => _MyMeasurementsPageState();
+}
+
+class _MyMeasurementsPageState extends State<_MyMeasurementsPage> {
+  final Map<String, String> _defaults = {
+    'Chest': '',
+    'Waist': '',
+    'Hips': '',
+    'Shoulder': '',
+    'Sleeve': '',
+    'Length': '',
+    'Neck': '',
+    'Inseam': '',
+  };
+
+  bool _loaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_loaded) {
+      _loaded = true;
+      final saved = widget.profile?['defaultMeasurements'];
+      if (saved is Map) {
+        saved.forEach((k, v) {
+          if (_defaults.containsKey(k.toString())) {
+            _defaults[k.toString()] = v.toString();
+          }
+        });
+      }
+    }
+  }
+
+  Future<void> _saveDefaults() async {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final meas = <String, double>{};
+    _defaults.forEach((k, v) {
+      final d = double.tryParse(v.trim());
+      if (d != null) meas[k.toLowerCase()] = d;
+    });
+    await Store.saveDefaultMeasurements(uid, meas);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Default measurements saved ✅')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My measurements'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Centered(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionCard(
+                title: 'My default sizes (cm)',
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final w = (box.maxWidth - 12) / 2;
+                    final keys = _defaults.keys.toList();
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: keys.map((k) {
+                        return SizedBox(
+                          width: w,
+                          child: TextFormField(
+                            initialValue: _defaults[k],
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: k,
+                              suffixText: 'cm',
+                            ),
+                            onChanged: (v) => _defaults[k] = v,
+                          ),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _saveDefaults,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF0F4C5C),
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.save_rounded),
+                label: const Text('Save default measurements'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ============================================================================
+// MY FEEDBACK ORDERS LIST PAGE
+// ============================================================================
+class _MyFeedbackListPage extends StatelessWidget {
+  const _MyFeedbackListPage({required this.uid});
+  final String uid;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Feedback'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Centered(
+          child: StreamBuilder<List<TailorOrder>>(
+            stream: Store.myOrders(uid),
+            builder: (context, snap) {
+              if (!snap.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final delivered = snap.data!
+                  .where((o) => o.status == 'delivered')
+                  .toList();
+
+              if (delivered.isEmpty) {
+                return const EmptyState(
+                  icon: Icons.rate_review_outlined,
+                  title: 'No delivered orders yet',
+                  subtitle:
+                      'Once your order is delivered you can rate it here.',
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Select a delivered order to rate or edit feedback',
+                    style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+                  ),
+                  const SizedBox(height: 14),
+                  ...delivered.map((o) {
+                    final hasFeedback = o.rating != null;
+                    final statusColor = kStatusColor[o.status] ?? kSeed;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => FeedbackPage(order: o),
+                            ),
+                          ),
+                          child: Ink(
+                            decoration: cardDeco(context),
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 46,
+                                  height: 46,
+                                  decoration: BoxDecoration(
+                                    color: statusColor,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: const Icon(
+                                    Icons.checkroom_rounded,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${o.garment} × ${o.quantity}',
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        hasFeedback
+                                            ? 'Rated ${o.rating}/5 · Tap to edit'
+                                            : 'Not rated yet · Tap to rate',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: hasFeedback
+                                              ? kStatusColor['ready']
+                                              : subtextColor(context),
+                                          fontWeight: hasFeedback
+                                              ? FontWeight.w600
+                                              : FontWeight.normal,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (hasFeedback)
+                                  Row(
+                                    children: List.generate(
+                                      5,
+                                      (i) => Icon(
+                                        i < (o.rating ?? 0)
+                                            ? Icons.star_rounded
+                                            : Icons.star_border_rounded,
+                                        color: i < (o.rating ?? 0)
+                                            ? kGold
+                                            : const Color(0xFF9CA3AF),
+                                        size: 18,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  const Icon(
+                                    Icons.rate_review_rounded,
+                                    color: Color(0xFF6B7280),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }

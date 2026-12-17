@@ -77,4 +77,30 @@ class Store {
 
   static Future<void> setStatus(String id, String status) =>
       _db.collection('orders').doc(id).update({'status': status});
+
+  static Future<void> cancelOrder(String id) => setStatus(id, 'cancelled');
+
+  static Future<void> saveFeedback(
+    String orderId, {
+    required int rating,
+    required String comment,
+  }) => _db.collection('orders').doc(orderId).update({
+    'rating': rating,
+    'feedback': comment,
+    'feedbackAt': FieldValue.serverTimestamp(),
+  });
+
+  static Future<void> deleteCustomer(String uid) async {
+    final orders = await _db
+        .collection('orders')
+        .where('userId', isEqualTo: uid)
+        .get();
+
+    final batch = _db.batch();
+    for (final doc in orders.docs) {
+      batch.delete(doc.reference);
+    }
+    batch.delete(_db.collection('users').doc(uid));
+    await batch.commit();
+  }
 }

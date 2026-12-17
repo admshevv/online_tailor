@@ -4,7 +4,6 @@ const kAppName = 'Online Tailor';
 const kSeed = Color(0xFF0F4C5C);
 const kGold = Color(0xFFC9A227);
 
-// Used by the sign-in screen (always dark teal, unaffected by theme mode)
 const kGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
@@ -18,6 +17,7 @@ const kStatusLabel = {
   'sewing': 'Sewing',
   'ready': 'Ready',
   'delivered': 'Delivered',
+  'cancelled': 'Cancelled',
 };
 
 const kStatusColor = {
@@ -27,6 +27,7 @@ const kStatusColor = {
   'sewing': Color(0xFFDB2777),
   'ready': Color(0xFF16A34A),
   'delivered': Color(0xFF64748B),
+  'cancelled': Color(0xFFDC2626),
 };
 
 const kStatusIcon = {
@@ -36,9 +37,9 @@ const kStatusIcon = {
   'sewing': Icons.checkroom_rounded,
   'ready': Icons.inventory_2_rounded,
   'delivered': Icons.local_shipping_rounded,
+  'cancelled': Icons.cancel_rounded,
 };
 
-// True dark charcoal palette (not blue)
 class DarkPalette {
   static const bg = Color(0xFF121212);
   static const card = Color(0xFF1E1E1E);

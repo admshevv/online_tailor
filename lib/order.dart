@@ -24,6 +24,8 @@ class TailorOrder {
     required this.measurements,
     this.dueDate,
     this.createdAt,
+    this.rating,
+    this.feedback,
   });
 
   final String id, userId, customerName, phone, garment, fabric, color, notes;
@@ -31,10 +33,17 @@ class TailorOrder {
   final int quantity;
   final Map<String, double> measurements;
   final DateTime? dueDate, createdAt;
+  final int? rating;
+  final String? feedback;
 
   int get step => kStatuses.indexOf(status);
 
+  bool get isCancelled => status == 'cancelled';
+  bool get isDelivered => status == 'delivered';
+  bool get canCustomerCancel => status == 'pending' || status == 'accepted';
+
   String? get nextStatus {
+    if (isCancelled || isDelivered) return null;
     final i = step;
     if (i < 0 || i >= kStatuses.length - 1) return null;
     return kStatuses[i + 1];
@@ -67,6 +76,8 @@ class TailorOrder {
       measurements: meas,
       dueDate: ts(m['dueDate']),
       createdAt: ts(m['createdAt']),
+      rating: (m['rating'] as num?)?.toInt(),
+      feedback: m['feedback']?.toString(),
     );
   }
 }
