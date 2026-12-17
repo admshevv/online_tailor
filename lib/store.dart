@@ -65,11 +65,19 @@ class Store {
       .snapshots()
       .map((s) => s.exists ? TailorOrder.fromDoc(s) : null);
 
-  static Future<void> createOrder(Map<String, dynamic> data) {
-    final uid = _auth.currentUser!.uid;
-    return _db.collection('orders').add({
+  static Future<void> createOrder(Map<String, dynamic> data) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw StateError('Not signed in');
+    }
+    final profileDoc = await _db.collection('users').doc(user.uid).get();
+    if (!profileDoc.exists) {
+      await _auth.signOut();
+      throw StateError('User profile missing — please sign up again');
+    }
+    await _db.collection('orders').add({
       ...data,
-      'userId': uid,
+      'userId': user.uid,
       'status': 'pending',
       'createdAt': FieldValue.serverTimestamp(),
     });

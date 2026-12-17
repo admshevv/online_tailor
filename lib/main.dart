@@ -42,7 +42,10 @@ class _Splash extends StatelessWidget {
       const Scaffold(body: Center(child: CircularProgressIndicator()));
 }
 
-/// Signed out -> SignInPage. Signed in -> admin or customer by `role`.
+/// Signed out -> SignInPage.
+/// Signed in but no user doc / bad role -> sign out & SignInPage.
+/// Signed in with role admin -> AdminDashboardPage.
+/// Signed in with role customer -> CustomerHomePage.
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
@@ -63,10 +66,24 @@ class AuthGate extends StatelessWidget {
             return const _Splash();
           }
           final data = p.data;
-          if (data?['role'] == 'admin') {
+
+          // No users/{uid} document -> orphan session -> force sign out
+          if (data == null) {
+            Future.microtask(() => Store.signOut());
+            return const SignInPage();
+          }
+
+          final role = (data['role'] ?? '').toString();
+          if (role == 'admin') {
             return AdminDashboardPage(profile: data);
           }
-          return CustomerHomePage(profile: data);
+          if (role == 'customer') {
+            return CustomerHomePage(profile: data);
+          }
+
+          // Unknown or missing role -> sign out
+          Future.microtask(() => Store.signOut());
+          return const SignInPage();
         },
       );
     },

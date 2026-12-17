@@ -25,7 +25,11 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final uid = FirebaseAuth.instance.currentUser!.uid;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || widget.profile == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    final uid = user.uid;
     final name = (widget.profile?['name'] ?? 'there').toString();
 
     return Scaffold(
@@ -74,7 +78,7 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
 }
 
 // ============================================================================
-// HOME TAB (Recent orders removed)
+// HOME TAB
 // ============================================================================
 class _HomeTab extends StatelessWidget {
   const _HomeTab({
@@ -750,120 +754,245 @@ class _MyFeedbackListPage extends StatelessWidget {
               if (!snap.hasData) {
                 return const Center(child: CircularProgressIndicator());
               }
-              final delivered = snap.data!
+              final all = snap.data!;
+              final delivered = all
                   .where((o) => o.status == 'delivered')
                   .toList();
+              final inProgress = all
+                  .where(
+                    (o) => o.status != 'delivered' && o.status != 'cancelled',
+                  )
+                  .toList();
 
-              if (delivered.isEmpty) {
+              if (delivered.isEmpty && inProgress.isEmpty) {
                 return const EmptyState(
                   icon: Icons.rate_review_outlined,
-                  title: 'No delivered orders yet',
-                  subtitle:
-                      'Once your order is delivered you can rate it here.',
+                  title: 'No orders yet',
+                  subtitle: 'Place an order to rate it once delivered.',
                 );
               }
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'Select a delivered order to rate or edit feedback',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+                  _SectionHeader(
+                    icon: Icons.check_circle_rounded,
+                    color: const Color(0xFF15803D),
+                    title: 'Delivered',
+                    subtitle: delivered.isEmpty
+                        ? 'No delivered orders yet'
+                        : '${delivered.length} order${delivered.length == 1 ? '' : 's'} ready to rate',
                   ),
-                  const SizedBox(height: 14),
-                  ...delivered.map((o) {
-                    final hasFeedback = o.rating != null;
-                    final statusColor = kStatusColor[o.status] ?? kSeed;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => FeedbackPage(order: o),
-                            ),
-                          ),
-                          child: Ink(
-                            decoration: cardDeco(context),
-                            padding: const EdgeInsets.all(16),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 46,
-                                  height: 46,
-                                  decoration: BoxDecoration(
-                                    color: statusColor,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Icon(
-                                    Icons.checkroom_rounded,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${o.garment} × ${o.quantity}',
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        hasFeedback
-                                            ? 'Rated ${o.rating}/5 · Tap to edit'
-                                            : 'Not rated yet · Tap to rate',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: hasFeedback
-                                              ? kStatusColor['ready']
-                                              : subtextColor(context),
-                                          fontWeight: hasFeedback
-                                              ? FontWeight.w600
-                                              : FontWeight.normal,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (hasFeedback)
-                                  Row(
-                                    children: List.generate(
-                                      5,
-                                      (i) => Icon(
-                                        i < (o.rating ?? 0)
-                                            ? Icons.star_rounded
-                                            : Icons.star_border_rounded,
-                                        color: i < (o.rating ?? 0)
-                                            ? kGold
-                                            : const Color(0xFF9CA3AF),
-                                        size: 18,
-                                      ),
-                                    ),
-                                  )
-                                else
-                                  const Icon(
-                                    Icons.rate_review_rounded,
-                                    color: Color(0xFF6B7280),
-                                  ),
-                              ],
-                            ),
+                  const SizedBox(height: 12),
+                  if (delivered.isEmpty)
+                    const _NoOrdersBox(
+                      text: 'Delivered orders will appear here.',
+                    )
+                  else
+                    ...delivered.map(
+                      (o) => _FeedbackOrderTile(
+                        order: o,
+                        enabled: true,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => FeedbackPage(order: o),
                           ),
                         ),
                       ),
-                    );
-                  }),
+                    ),
+                  const SizedBox(height: 24),
+                  _SectionHeader(
+                    icon: Icons.hourglass_bottom_rounded,
+                    color: const Color(0xFFB45309),
+                    title: 'Yet to be delivered',
+                    subtitle: inProgress.isEmpty
+                        ? 'No active orders'
+                        : '${inProgress.length} order${inProgress.length == 1 ? '' : 's'} still in progress',
+                  ),
+                  const SizedBox(height: 12),
+                  if (inProgress.isEmpty)
+                    const _NoOrdersBox(
+                      text: 'You will be able to rate these once delivered.',
+                    )
+                  else
+                    ...inProgress.map(
+                      (o) => _FeedbackOrderTile(order: o, enabled: false),
+                    ),
                 ],
               );
             },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+  });
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: Colors.white, size: 20),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            Text(
+              subtitle,
+              style: TextStyle(fontSize: 12, color: subtextColor(context)),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _NoOrdersBox extends StatelessWidget {
+  const _NoOrdersBox({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: Theme.of(context).cardColor,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(
+        color: isDark(context) ? DarkPalette.border : const Color(0xFFE2E8F0),
+      ),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(fontSize: 13, color: subtextColor(context)),
+    ),
+  );
+}
+
+class _FeedbackOrderTile extends StatelessWidget {
+  const _FeedbackOrderTile({
+    required this.order,
+    required this.enabled,
+    this.onTap,
+  });
+  final TailorOrder order;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasFeedback = order.rating != null;
+    final statusColor = kStatusColor[order.status] ?? kSeed;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Opacity(
+        opacity: enabled ? 1 : 0.75,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: enabled ? onTap : null,
+            child: Ink(
+              decoration: cardDeco(context),
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: enabled ? statusColor : statusColor.withAlpha(120),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      enabled
+                          ? Icons.checkroom_rounded
+                          : Icons.hourglass_top_rounded,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${order.garment} × ${order.quantity}',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          enabled
+                              ? (hasFeedback
+                                    ? 'Rated ${order.rating}/5 · Tap to edit'
+                                    : 'Not rated yet · Tap to rate')
+                              : 'Status: ${kStatusLabel[order.status]} · Rate after delivery',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: enabled && hasFeedback
+                                ? kStatusColor['ready']
+                                : subtextColor(context),
+                            fontWeight: enabled && hasFeedback
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (enabled && hasFeedback)
+                    Row(
+                      children: List.generate(
+                        5,
+                        (i) => Icon(
+                          i < (order.rating ?? 0)
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          color: i < (order.rating ?? 0)
+                              ? kGold
+                              : const Color(0xFF9CA3AF),
+                          size: 18,
+                        ),
+                      ),
+                    )
+                  else if (enabled)
+                    const Icon(
+                      Icons.rate_review_rounded,
+                      color: Color(0xFF6B7280),
+                    )
+                  else
+                    StatusChip(status: order.status),
+                ],
+              ),
+            ),
           ),
         ),
       ),
